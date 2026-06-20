@@ -42,11 +42,17 @@ class HandToolTracker:
 
         return tracked
 
+    @staticmethod
+    def _create_tracker() -> cv2.Tracker:
+        if hasattr(cv2, "TrackerCSRT_create"):
+            return cv2.TrackerCSRT_create()
+        return cv2.legacy.TrackerCSRT_create()
+
     def _init_trackers(self, frame: np.ndarray, bboxes: List[BBox]):
         self._trackers = []
         self._bboxes = []
         for bbox in bboxes[: self.max_trackers]:
-            t = cv2.TrackerCSRT_create()
+            t = self._create_tracker()
             t.init(frame, bbox)
             self._trackers.append(t)
             self._bboxes.append(bbox)
