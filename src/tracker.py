@@ -32,8 +32,11 @@ class HandToolTracker:
         if not init_bboxes:
             init_bboxes = self._detect_motion_regions(frames)
 
-        if init_bboxes:
+        if init_bboxes and self._tracker_available():
             self._init_trackers(frames[0]["frame"], init_bboxes)
+        elif init_bboxes:
+            print("      NOTE: CSRT tracker unavailable (install opencv-contrib-python); "
+                  "falling back to full-frame motion analysis.")
 
         tracked = []
         for fd in frames:
@@ -43,10 +46,23 @@ class HandToolTracker:
         return tracked
 
     @staticmethod
-    def _create_tracker() -> cv2.Tracker:
+    def _tracker_available() -> bool:
+        return any((
+            hasattr(cv2, "TrackerCSRT_create"),
+            hasattr(cv2, "TrackerCSRT"),
+            hasattr(cv2, "legacy") and hasattr(cv2.legacy, "TrackerCSRT_create"),
+        ))
+
+    @staticmethod
+    def _create_tracker():
+        # OpenCV moved the tracker API around across versions; try each spelling.
         if hasattr(cv2, "TrackerCSRT_create"):
             return cv2.TrackerCSRT_create()
-        return cv2.legacy.TrackerCSRT_create()
+        if hasattr(cv2, "TrackerCSRT"):
+            return cv2.TrackerCSRT.create()
+        if hasattr(cv2, "legacy") and hasattr(cv2.legacy, "TrackerCSRT_create"):
+            return cv2.legacy.TrackerCSRT_create()
+        raise RuntimeError("No CSRT tracker available in this OpenCV build")
 
     def _init_trackers(self, frame: np.ndarray, bboxes: List[BBox]):
         self._trackers = []

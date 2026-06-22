@@ -6,9 +6,10 @@ from typing import Dict, List, Optional
 class VideoPreprocessor:
     """Extracts and preprocesses frames from an egocentric video."""
 
-    def __init__(self, video_path: str, target_fps: Optional[int] = None):
+    def __init__(self, video_path: str, target_fps: Optional[int] = None, max_dim: Optional[int] = 720):
         self.video_path = video_path
         self.target_fps = target_fps
+        self.max_dim = max_dim
 
     def extract_frames(self) -> List[Dict]:
         cap = cv2.VideoCapture(self.video_path)
@@ -36,7 +37,18 @@ class VideoPreprocessor:
         return frames
 
     def _preprocess(self, frame: np.ndarray) -> np.ndarray:
-        return self._adjust_colors(self._reduce_noise(frame))
+        return self._adjust_colors(self._reduce_noise(self._resize(frame)))
+
+    def _resize(self, frame: np.ndarray) -> np.ndarray:
+        if not self.max_dim:
+            return frame
+        h, w = frame.shape[:2]
+        longest = max(h, w)
+        if longest <= self.max_dim:
+            return frame
+        scale = self.max_dim / longest
+        new_size = (int(round(w * scale)), int(round(h * scale)))
+        return cv2.resize(frame, new_size, interpolation=cv2.INTER_AREA)
 
     def _reduce_noise(self, frame: np.ndarray) -> np.ndarray:
         return cv2.GaussianBlur(frame, (5, 5), 0)

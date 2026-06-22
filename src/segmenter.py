@@ -48,23 +48,41 @@ class TemporalSegmenter:
         output_dir.mkdir(parents=True, exist_ok=True)
 
         cap = cv2.VideoCapture(video_path)
-        fps = cap.get(cv2.CAP_PROP_FPS)
+        fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
         w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
         h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
-        fourcc = cv2.VideoWriter_fourcc(*"mp4v")
 
         for i, (start, end) in enumerate(segments):
-            out_path = str(output_dir / f"step_{i + 1:02d}_{start:.1f}s-{end:.1f}s.mp4")
-            writer = cv2.VideoWriter(out_path, fourcc, fps, (w, h))
+            stem = f"step_{i + 1:02d}_{start:.1f}s-{end:.1f}s"
+            writer, out_path = self._open_writer(output_dir, stem, fps, (w, h))
+            if writer is None:
+                print(f"      WARNING: could not open a video writer; skipping clip {stem}")
+                continue
 
+            max_frames = int((end - start) * fps) + fps * 2  # safety cap on the seek loop
+            written = 0
             cap.set(cv2.CAP_PROP_POS_MSEC, start * 1000)
-            while True:
+            while written < max_frames:
                 if cap.get(cv2.CAP_PROP_POS_MSEC) / 1000 >= end:
                     break
                 ret, frame = cap.read()
                 if not ret:
                     break
                 writer.write(frame)
+                written += 1
             writer.release()
 
         cap.release()
+
+    @staticmethod
+    def _open_writer(output_dir: Path, stem: str, fps: float, size: Tuple[int, int]):
+        # Try codecs in order; some are unavailable depending on the OpenCV/FFmpeg build.
+        candidates = [("mp4v", ".mp4"), ("avc1", ".mp4"), ("XVID", ".avi")]
+        for fourcc_str, ext in candidates:
+            out_path = str(output_dir / f"{stem}{ext}")
+            fourcc = cv2.VideoWriter_fourcc(*fourcc_str)
+            writer = cv2.VideoWriter(out_path, fourcc, fps, size)
+            if writer.isOpened():
+                return writer, out_path
+            writer.release()
+        return None, None
